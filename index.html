@@ -9,7 +9,7 @@
 </style></head>
 <body>
 <div class="top"><span>НЕОФИЦИАЛЬНАЯ ПРЕМИЯ ДРУЗЕЙ</span><a href="https://winline.ru/" target="_blank" rel="noopener"><b>ПАРТНЁР — WINLINE ↗</b></a></div>
-<header class="hero"><nav class="nav"><div class="logo">SLAYKS AWARDS®</div><div><a href="#nominations">Номинации</a><a href="#winners">Победители</a></div></nav><span class="spark sp1">✳</span><span class="spark sp2">✦</span><div class="hero-content"><div class="kicker">THE ONE & ONLY • 2026</div><h1>ПРЕМИЯ<br>СЛЭЙКСОВ</h1><div class="hero-sub">Голосуй за своих. Решай, кто заберёт славу.</div><a class="cta" href="#nominations">ГОЛОСОВАТЬ ↓</a></div></header>
+<header class="hero"><nav class="nav"><div class="logo">SLAYKS AWARDS®</div><div><a href="#nominations">Номинации</a></div></nav><span class="spark sp1">✳</span><span class="spark sp2">✦</span><div class="hero-content"><div class="kicker">THE ONE & ONLY • 2026</div><h1>ПРЕМИЯ<br>СЛЭЙКСОВ</h1><div class="hero-sub">Голосуй за своих. Решай, кто заберёт славу.</div><a class="cta" href="#nominations">ГОЛОСОВАТЬ ↓</a></div></header>
 <div class="ticker">★ SLAYKS AWARDS 2026 ★ ЭТО ТВОЙ ГОЛОС ★ SLAYKS AWARDS 2026 ★</div>
 <main><section id="nominations"><div class="head"><div><div class="eyebrow">01 / THE NOMINEES</div><h2>НОМИНАЦИИ</h2></div><div class="hint" id="status">Загружаем голосование…</div></div><div class="grid" id="nomGrid"></div></section>
 <section class="banner"><div><small>РЕКЛАМНЫЙ ПАРТНЁР • 18+</small><strong>WINLINE</strong><small>ПЕРЕЙТИ НА ОФИЦИАЛЬНЫЙ САЙТ</small></div><a href="https://winline.ru/" target="_blank" rel="noopener">WINLINE.RU ↗</a></section>
@@ -18,7 +18,7 @@
 <button class="adminBtn" onclick="openAdmin()">⚙ АДМИН</button>
 <div class="modal" id="adminModal"><div class="panel"><div class="row" style="justify-content:space-between;align-items:center"><h3>АДМИН-ПАНЕЛЬ</h3><button class="btn" onclick="closeAdmin()">ЗАКРЫТЬ</button></div>
 <div id="loginBox"><p class="muted">Вход только для организатора премии.</p><label>Email</label><input id="email" type="email" autocomplete="username"><label>Пароль</label><input id="password" type="password" autocomplete="current-password"><div class="row"><button class="btn pink" onclick="login()">ВОЙТИ</button></div><p id="loginMsg" class="error"></p></div>
-<div id="manageBox" class="hidden"><p class="success">Вы вошли как администратор.</p><div class="row"><button class="btn pink" onclick="addNom()">+ НОМИНАЦИЯ</button><button class="btn" onclick="refresh()">ОБНОВИТЬ</button><button class="btn" onclick="logout()">ВЫЙТИ</button></div><div id="manageList"></div></div>
+<div id="manageBox" class="hidden"><p class="success">Вы вошли как администратор.</p><div class="row"><button class="btn pink" onclick="addNom()">+ НОМИНАЦИЯ</button><button class="btn" onclick="refresh()">ОБНОВИТЬ</button><button class="btn" onclick="loadAdminResults()">📊 РЕЗУЛЬТАТЫ ГОЛОСОВАНИЯ</button><button class="btn" onclick="logout()">ВЫЙТИ</button></div><div id="adminResults" class="hidden"></div><div id="manageList"></div></div>
 </div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -36,13 +36,13 @@ const initials=s=>String(s||"?").trim().split(/\s+/).slice(0,2).map(x=>x[0]||"")
 function photo(c){return c.image_url?`<img src="${esc(c.image_url)}" alt="${esc(c.name)}">`:initials(c.name)}
 async function load(){
  if(!READY){document.getElementById("status").innerHTML="Сайт подготовлен. Для запуска подключите Supabase по инструкции в README.";return}
- document.getElementById("status").textContent=closed()?"Голосование завершено. Победители объявлены.":"Голосование открыто до 26 декабря включительно.";
+ document.getElementById("status").textContent=closed()?"Голосование завершено.":"Голосование открыто до 26 декабря включительно.";
  const {data,error}=await db.from("nominations").select("id,title,description,sort_order,candidates(id,name,image_url,sort_order)").eq("active",true).order("sort_order").order("sort_order",{foreignTable:"candidates"});
  if(error){document.getElementById("status").textContent="Не удалось загрузить номинации: "+error.message;return}
  cachedNoms=data||[];let myVotes=JSON.parse(localStorage.getItem("slayks_my_votes")||"{}");
  localStorage.setItem("slayks_my_votes",JSON.stringify(myVotes));
  document.getElementById("nomGrid").innerHTML=cachedNoms.map((n,i)=>`<article class="nom"><div class="nomtop"><span>0${i+1}</span><span>NOMINATION</span></div><h3>${esc(n.title)}</h3><p class="desc">${esc(n.description||"")}</p><div class="people">${(n.candidates||[]).map(c=>`<div class="person"><div class="photo">${photo(c)}</div><div class="pname">${esc(c.name)}</div><button class="vote" ${closed()||myVotes[n.id]?"disabled":""} onclick="castVote('${n.id}','${c.id}')">${myVotes[n.id]?"ГОЛОС УЧТЁН":closed()?"ГОЛОСОВАНИЕ ЗАКРЫТО":"ВЫБРАТЬ"}</button></div>`).join("")}</div></article>`).join("");
- if(closed())await showWinners();
+ // Публичные результаты скрыты постоянно; доступ к сводке только через админ-панель.
 }
 async function castVote(nid,cid){
  if(!READY)return alert("Сначала подключите базу данных.");
@@ -51,18 +51,29 @@ async function castVote(nid,cid){
  if(error){alert(error.message.includes("duplicate")?"Вы уже голосовали в этой номинации.":error.message);return}
  let v=JSON.parse(localStorage.getItem("slayks_my_votes")||"{}");v[nid]=true;localStorage.setItem("slayks_my_votes",JSON.stringify(v));await load();
 }
-async function showWinners(){
- const {data,error}=await db.rpc("get_winners");if(error)return;
- document.querySelector(".winners").style.display="block";
- const html=(data||[]).map(w=>{let n=cachedNoms.find(x=>x.id===w.nomination_id),c=n?.candidates?.find(x=>x.id===w.candidate_id);return c?`<article class="winner"><div class="photo">${photo(c)}</div><div><small>${esc(n.title)}</small><b>${esc(c.name)}</b></div></article>`:""}).join("");
- document.getElementById("winnerGrid").innerHTML=html||"<p>Пока нет голосов.</p>";
-}
+
 function openAdmin(){document.getElementById("adminModal").classList.add("show");if(!READY)document.getElementById("loginMsg").textContent="Сначала настройте Supabase: инструкция находится в README."}
 function closeAdmin(){document.getElementById("adminModal").classList.remove("show")}
 async function login(){let {data,error}=await db.auth.signInWithPassword({email:document.getElementById("email").value,password:document.getElementById("password").value});if(error){document.getElementById("loginMsg").textContent=error.message;return}session=data.session;showManage()}
 async function logout(){await db.auth.signOut();session=null;document.getElementById("manageBox").classList.add("hidden");document.getElementById("loginBox").classList.remove("hidden")}
 async function showManage(){document.getElementById("loginBox").classList.add("hidden");document.getElementById("manageBox").classList.remove("hidden");await refresh()}
 async function refresh(){let {data,error}=await db.from("nominations").select("id,title,description,active,candidates(id,name,image_url)").order("sort_order");if(error)return alert(error.message);let el=document.getElementById("manageList");el.innerHTML=(data||[]).map(n=>`<div class="adminItem"><b>${esc(n.title)}</b><p class="muted">${esc(n.description||"")}</p><div class="row"><button class="btn" onclick="editNom('${n.id}')">ИЗМЕНИТЬ</button><button class="btn" onclick="addCandidate('${n.id}')">+ КАНДИДАТ</button><button class="btn" onclick="deleteNom('${n.id}')">УДАЛИТЬ</button></div>${(n.candidates||[]).map(c=>`<div class="row" style="align-items:center;margin-top:8px"><span style="font-size:12px;flex:1">${esc(c.name)}</span><button class="btn" onclick="editCandidate('${c.id}')">ИЗМЕНИТЬ</button><button class="btn" onclick="deleteCandidate('${c.id}')">УДАЛИТЬ</button></div>`).join("")}</div>`).join("")}
+async function loadAdminResults(){
+ const box=document.getElementById("adminResults");
+ box.classList.remove("hidden");
+ box.innerHTML="<p class=muted>Загружаем результаты…</p>";
+ const {data,error}=await db.rpc("admin_vote_results");
+ if(error){box.innerHTML=`<p class="error">Не удалось загрузить результаты: ${esc(error.message)}<br>Проверь, что добавил SQL-функцию admin_vote_results.</p>`;return}
+ const rows=data||[];
+ if(!rows.length){box.innerHTML="<p class=muted>Пока нет номинаций или голосов.</p>";return}
+ const grouped={};
+ rows.forEach(r=>{const key=r.nomination_id; if(!grouped[key])grouped[key]={title:r.nomination_title,items:[]};grouped[key].items.push(r)});
+ box.innerHTML="<h3 style='margin-top:22px'>РЕЗУЛЬТАТЫ ГОЛОСОВАНИЯ</h3>"+Object.values(grouped).map(g=>{
+   g.items.sort((a,b)=>Number(b.vote_count)-Number(a.vote_count));
+   const max=Number(g.items[0]?.vote_count||0);
+   return `<div class="adminItem"><b>${esc(g.title)}</b>${g.items.map((r,i)=>`<div class="row" style="align-items:center;margin-top:8px"><span style="font-size:12px;flex:1">${esc(r.candidate_name)}${max>0&&Number(r.vote_count)===max?" 🏆":""}</span><b>${Number(r.vote_count)} голос(ов)</b></div>`).join("")}</div>`;
+ }).join("");
+}
 async function addNom(){let title=prompt("Название номинации:");if(!title)return;let description=prompt("Описание номинации:")||"";let {error}=await db.from("nominations").insert({title,description,sort_order:Date.now()});if(error)alert(error.message);else{await refresh();await load()}}
 async function editNom(id){let n=cachedNoms.find(x=>x.id===id);if(!n){let r=await db.from("nominations").select("*").eq("id",id).single();n=r.data}if(!n)return;let title=prompt("Название:",n.title);if(title===null)return;let description=prompt("Описание:",n.description||"")||"";let {error}=await db.from("nominations").update({title,description}).eq("id",id);if(error)alert(error.message);else{await refresh();await load()}}
 async function addCandidate(id){let name=prompt("Имя кандидата:");if(!name)return;let file=document.createElement("input");file.type="file";file.accept="image/*";file.onchange=async()=>{let image_url=null;if(file.files[0]){let f=file.files[0],path=crypto.randomUUID()+"-"+f.name.replace(/[^a-zA-Z0-9._-]/g,"_");let up=await db.storage.from("slayks-photos").upload(path,f,{upsert:true});if(up.error){alert(up.error.message);return}image_url=db.storage.from("slayks-photos").getPublicUrl(path).data.publicUrl}let {error}=await db.from("candidates").insert({nomination_id:id,name,image_url,sort_order:Date.now()});if(error)alert(error.message);await refresh();await load()};file.click()}
